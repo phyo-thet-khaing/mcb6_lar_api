@@ -1,39 +1,43 @@
-FROM php:8.4-fpm-alpine
+FROM ubuntu:24.04
 
-# Install system dependencies
-RUN apk add --no-cache \
-  bash \
+ENV DEBIAN_FRONTEND=noninteractive
+
+# System deps
+RUN apt-get update && apt-get install -y \
+  software-properties-common \
+  ca-certificates \
   curl \
-  git \
-  unzip \
+  openssl \
   vim \
-  icu-dev \
-  libzip-dev \
-  oniguruma-dev \
-  mysql-client \
-  freetype-dev \
-  libjpeg-turbo-dev \
-  libpng-dev \
-  $PHPIZE_DEPS
+  unzip \
+  && add-apt-repository ppa:ondrej/php -y \
+  && apt-get update
 
-# PHP extensions
-RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
-  && docker-php-ext-install \
-  pdo \
-  pdo_mysql \
-  mbstring \
-  zip \
-  exif \
-  pcntl \
-  intl \
-  gd
+# PHP 8.4
+RUN apt-get install -y \
+  php8.4 \
+  php8.4-cli \
+  php8.4-fpm \
+  php8.4-mysql \
+  php8.4-gd \
+  php8.4-xml \
+  php8.4-mbstring \
+  php8.4-curl \
+  php8.4-zip \
+  && apt-get clean \
+  && rm -rf /var/lib/apt/lists/*
 
 # Install Composer
-COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
+RUN curl -sS https://getcomposer.org/installer | php \
+  -- --install-dir=/usr/local/bin --filename=composer
 
-# PHP config
-RUN echo "upload_max_filesize=1000M" > /usr/local/etc/php/conf.d/uploads.ini \
-  && echo "post_max_size=1000M" >> /usr/local/etc/php/conf.d/uploads.ini
+# PHP config (CLI)
+RUN sed -i 's/upload_max_filesize = .*/upload_max_filesize = 1000M/' /etc/php/8.4/cli/php.ini \
+  && sed -i 's/post_max_size = .*/post_max_size = 1000M/' /etc/php/8.4/cli/php.ini
+
+# PHP config (FPM)
+RUN sed -i 's/upload_max_filesize = .*/upload_max_filesize = 1000M/' /etc/php/8.4/fpm/php.ini \
+  && sed -i 's/post_max_size = .*/post_max_size = 1000M/' /etc/php/8.4/fpm/php.ini
 
 # App directory
 WORKDIR /var/www
@@ -41,10 +45,10 @@ WORKDIR /var/www
 # Copy source
 COPY . .
 
-# Install PHP dependencies
+# Install dependencies
 RUN composer install --no-interaction --prefer-dist --optimize-autoloader
 
-# Permissions
+
 RUN chown -R www-data:www-data storage bootstrap/cache \
   && chmod -R 775 storage bootstrap/cache
 
